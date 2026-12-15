@@ -1,51 +1,50 @@
 # AccessAI – AI-Powered Web Accessibility Auditor
 
-AccessAI is an AI-powered web accessibility auditing platform that helps developers identify accessibility issues on public websites and understand how to fix them.
+AccessAI is an AI-powered web accessibility auditing platform that helps developers identify accessibility issues on websites and understand how to fix them.
 
-It combines automated accessibility testing with AI-assisted remediation guidance to make websites more inclusive and accessible.
+It scans webpages using Playwright and axe-core, generates accessibility insights, and provides AI-powered recommendations using Google Gemini.
 
-## Dashboard Preview
+## Live Demo
 
-![AccessAI Dashboard](screenshots/dashboard.png)
+- **Frontend:** https://accessai-frontend-tau.vercel.app/
+- **Backend:** https://accessai-backend-r1q2.onrender.com/
 
-## Problem Statement
+## Features
 
-Many websites contain accessibility barriers that make navigation difficult for people with disabilities. Developers often struggle to identify these issues and understand how to resolve them.
-
-AccessAI aims to simplify this process by automatically detecting accessibility violations and providing understandable recommendations.
-
-## Key Features
-
-- **Website Accessibility Scanning:** Scan public website URLs using Playwright and axe-core.
-- **Accessibility Score:** View an estimated accessibility score based on detected violations.
-- **Issue Detection:** Identify critical, serious, moderate, and minor accessibility issues.
-- **AI-Powered Recommendations:** Get explanations and suggested fixes using Google Gemini.
-- **Before/After Comparison:** Compare scan results after applying accessibility improvements.
-- **Adaptive Preview:** Experiment with font-size and contrast settings.
-- **Scan History:** View previous scans when MongoDB is connected.
-- **Responsive Dashboard:** User-friendly interface for accessibility analysis.
+- **Website Accessibility Scanning:** Scan public website URLs.
+- **Automated Issue Detection:** Detect accessibility violations using axe-core.
+- **Accessibility Score:** Get an estimated accessibility score.
+- **Issue Severity:** View critical, serious, moderate, and minor issues.
+- **AI Fix Assistant:** Get explanations and suggested fixes using Google Gemini.
+- **Fallback Recommendations:** Built-in recommendations when Gemini is unavailable.
+- **Multiple AI Models:** Primary and backup Gemini model support.
+- **Scan History:** Store and revisit previous scans using MongoDB.
+- **Issue Verification:** Re-scan websites to check accessibility improvements.
 
 ## Tech Stack
 
-| Category | Technologies |
+| Technology | Purpose |
 |---|---|
-| Frontend | React.js, CSS, Vite |
-| Backend | Node.js, Express.js |
-| Database | MongoDB, Mongoose |
-| Accessibility Testing | Playwright, axe-core |
-| AI Integration | Google Gemini API |
-| Version Control | Git, GitHub |
+| React + Vite | Frontend |
+| Node.js | Backend runtime |
+| Express.js | REST API |
+| MongoDB Atlas | Database |
+| Playwright | Browser automation |
+| axe-core | Accessibility testing |
+| Google Gemini API | AI recommendations |
+| Render | Backend deployment |
+| Vercel | Frontend deployment |
 
-## System Architecture
+## How It Works
 
 1. User enters a public website URL.
-2. React frontend sends the URL to the Express backend.
-3. Backend validates the URL for basic security checks.
-4. Playwright loads the website.
-5. axe-core detects accessibility violations.
-6. Backend processes and returns the scan results.
-7. Gemini generates AI-assisted explanations and recommendations when configured.
-8. Frontend displays the accessibility report and suggestions.
+2. Backend validates the URL.
+3. Playwright opens the webpage.
+4. axe-core analyzes accessibility issues.
+5. AccessAI generates an estimated accessibility score.
+6. Gemini explains detected issues and suggests fixes.
+7. Scan results are stored in MongoDB.
+8. Users can revisit previous scans through Recent Scans.
 
 ## Project Structure
 
@@ -57,26 +56,22 @@ AccessAI/
 │   │   ├── ai.js
 │   │   ├── scanner.js
 │   │   └── urlSafety.js
-│   └── server.js
+│   ├── server.js
+│   └── package.json
+│
 ├── frontend/
-│   └── src/
-│       ├── App.jsx
-│       ├── main.jsx
-│       └── styles.css
-├── screenshots/
-│   └── dashboard.png
-├── package.json
+│   ├── src/
+│   │   ├── App.jsx
+│   │   ├── main.jsx
+│   │   └── styles.css
+│   ├── index.html
+│   └── package.json
+│
+├── .gitignore
 └── README.md
 ```
 
 ## Installation and Setup
-
-### Prerequisites
-
-- Node.js 20.19+ or 22.12+
-- npm
-- MongoDB (optional)
-- Google Gemini API key (optional)
 
 ### 1. Clone the repository
 
@@ -85,79 +80,70 @@ git clone https://github.com/varshakumari03/AccessAI.git
 cd AccessAI
 ```
 
-### 2. Install dependencies
+### 2. Install backend dependencies
 
 ```bash
+cd backend
 npm install
 ```
 
-### 3. Install Playwright browser
+### 3. Configure environment variables
 
-```bash
-npx playwright install chromium
-```
-
-### 4. Configure environment variables
-
-Create `backend/.env` and configure:
+Create a `.env` file inside the backend folder.
 
 ```env
 PORT=5000
-MONGODB_URI=mongodb://127.0.0.1:27017/accessai
-GEMINI_API_KEY=your_api_key
-GEMINI_MODEL=your_supported_model
+MONGODB_URI=your_mongodb_connection_string
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_MODEL=gemini-3.8-flash
+GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
 CLIENT_ORIGIN=http://localhost:5173
 ```
 
-Keep API keys private. Never commit `.env` to GitHub.
+Never commit your `.env` file or expose API keys.
 
-### 5. Start the application
+### 4. Start backend
+
+```bash
+npm start
+```
+
+Use the start script defined in `backend/package.json`. If unavailable, use:
+
+```bash
+node server.js
+```
+
+### 5. Install frontend dependencies
+
+Open another terminal:
+
+```bash
+cd frontend
+npm install
+```
+
+### 6. Start frontend
 
 ```bash
 npm run dev
 ```
 
-Frontend: http://localhost:5173
+Open the local Vite URL displayed in the terminal.
 
-Backend: http://localhost:5000
+## Future Improvements
 
-## Research and Evaluation
+- Automated accessibility fix suggestions.
+- Before-and-after accessibility comparison.
+- PDF audit report generation.
+- Improved WCAG guideline mapping.
+- User authentication and personalized dashboards.
+- More detailed accessibility analytics.
 
-AccessAI can be evaluated through controlled before-and-after accessibility testing.
+## Important Note
 
-A possible evaluation process:
-
-1. Select websites or controlled test pages.
-2. Run an initial accessibility scan.
-3. Record detected violations and their severity.
-4. Apply verified accessibility fixes.
-5. Run the scan again under the same conditions.
-6. Compare violation counts and severity changes.
-
-Actual improvements should be reported only after conducting and documenting the experiments.
-
-## Limitations
-
-- Automated accessibility testing cannot identify every accessibility barrier.
-- Manual keyboard and screen-reader testing is still necessary.
-- The estimated score is not an official WCAG compliance score.
-- Only publicly reachable pages are supported in the current version.
-- AI recommendations should be reviewed and tested before implementation.
-
-## Future Enhancements
-
-- Detailed WCAG compliance reporting.
-- Automated accessibility regression testing.
-- More advanced AI-generated code suggestions.
-- Support for multi-page website audits.
-- Research-based accessibility improvement analytics.
+AccessAI provides automated accessibility testing and AI-generated guidance. Its scores are estimates and do not represent official WCAG certification. Manual accessibility testing is still necessary.
 
 ## Author
 
-**Varsha Kumari**
-
-GitHub: [@varshakumari03](https://github.com/varshakumari03)
-
----
-
-*AccessAI – Making the Web More Accessible, One Scan at a Time.*
+**AccessAI – An AI-powered web accessibility auditing project.**
