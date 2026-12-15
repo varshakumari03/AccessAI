@@ -73,9 +73,7 @@ function getFallback(issue, reason = "") {
         "Inspect the intended meaning of the element. If it represents a heading, use a semantic heading such as h2 containing the link. If it is only a link, remove the unsupported aria-level attribute.";
 
       example = `<h2>
-  <a href="/video">
-    Video title
-  </a>
+  <a href="/video">Video title</a>
 </h2>
 
 <!-- Normal link -->
@@ -178,8 +176,7 @@ function getFallback(issue, reason = "") {
 
 function cleanJsonResponse(raw) {
   return raw
-    .replace(/^```json\s*/i, "")
-    .replace(/^```\s*/i, "")
+    .replace(/^```(?:json)?\s*/i, "")
     .replace(/\s*```$/, "")
     .trim();
 }
@@ -197,7 +194,87 @@ function validateRecommendation(result) {
 }
 
 // ==========================================
-// 5. GEMINI RECOMMENDATION
+// 5. GEMINI API REQUEST
+// ==========================================
+
+async function requestGemini(model, apiKey, prompt) {
+  const endpoint =
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+  console.log(`Trying Gemini model: ${model}`);
+
+  const response = await fetch(endpoint, {
+    method: "POST",
+
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
+    },
+
+    body: JSON.stringify({
+      contents: [
+        {
+          parts: [
+            {
+              text: prompt,
+            },
+          ],
+        },
+      ],
+
+      generationConfig: {
+        responseMimeType: "application/json",
+        temperature: 0.2,
+      },
+    }),
+
+    signal: AbortSignal.timeout(25000),
+  });
+
+  const responseData = await response
+    .json()
+    .catch(() => ({}));
+
+  if (!response.ok) {
+    const message =
+      responseData.error?.message ||
+      `Gemini API returned status ${response.status}`;
+
+    const error = new Error(message);
+    error.status = response.status;
+
+    throw error;
+  }
+
+  const candidate = responseData.candidates?.[0];
+
+  if (candidate?.finishReason === "SAFETY") {
+    throw new Error(
+      "Gemini blocked the response due to safety filtering."
+    );
+  }
+
+  const raw = candidate?.content?.parts
+    ?.map((part) => part.text || "")
+    .join("");
+
+  if (!raw) {
+    throw new Error("Gemini returned an empty recommendation.");
+  }
+
+  const result = JSON.parse(cleanJsonResponse(raw));
+
+  if (!validateRecommendation(result)) {
+    throw new Error(
+      "Gemini response is missing required fields."
+    );
+  }
+
+  return result;
+}
+
+// ==========================================
+// 6. MAIN RECOMMENDATION FUNCTION
 // ==========================================
 
 export async function getRecommendation(issue, pageUrl) {
@@ -208,10 +285,21 @@ export async function getRecommendation(issue, pageUrl) {
     return getFallback(issue);
   }
 
-  const model =
+  // Primary model and automatic backup model
+  const primaryModel =
     process.env.GEMINI_MODEL || "gemini-3.8-flash";
 
-  console.log("Gemini model being used:", model);
+  const fallbackModel =
+    process.env.GEMINI_FALLBACK_MODEL ||
+    "gemini-3.5-flash-lite";
+
+  // Avoid trying the same model twice
+  const models = [...new Set([
+    primaryModel,
+    fallbackModel,
+  ])];
+
+  console.log("Gemini models configured:", models);
 
   const finding = {
     id: issue?.id,
@@ -266,7 +354,6 @@ SPECIAL CASES:
 
 For aria-allowed-attr:
 Check whether the ARIA attribute is supported by the element role.
-For example, aria-level is not valid on an ordinary link.
 Use a semantic heading containing the link if it represents a heading.
 Otherwise remove the unsupported attribute.
 
@@ -289,216 +376,74 @@ Return exactly this JSON structure:
 }
 `;
 
-  const endpoint =
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  let lastError = null;
 
-  const maxAttempts = 3;
+  // ========================================
+  // 7. TRY PRIMARY, THEN BACKUP MODEL
+  // ========================================
 
-  const retryableStatuses = [
-    429,
-    500,
-    502,
-    503,
-    504,
-  ];
+  for (let index = 0; index < models.length; index++) {
+    const model = models[index];
 
-  try {
-    let data = null;
+    try {
+      console.log(
+        `Gemini attempt: ${index + 1}/${models.length}`
+      );
 
-    // ========================================
-    // 6. RETRY MECHANISM
-    // ========================================
+      const result = await requestGemini(
+        model,
+        apiKey,
+        prompt
+      );
 
-    for (
-      let attempt = 1;
-      attempt <= maxAttempts;
-      attempt++
-    ) {
-      try {
+      console.log(
+        `Gemini recommendation generated successfully using ${model}.`
+      );
+
+      return {
+        provider: `Google Gemini (${model})`,
+        explanation: result.explanation.trim(),
+        fix: result.fix.trim(),
+        example: result.example.trim(),
+
+        verification:
+          typeof result.verification === "string" &&
+          result.verification.trim()
+            ? result.verification.trim()
+            : "Re-run the accessibility scan and manually verify the correction.",
+      };
+
+    } catch (error) {
+      lastError = error;
+
+      console.error(`Gemini model failed: ${model}`);
+      console.error("Error:", error.message);
+
+      if (error.status) {
+        console.error("HTTP status:", error.status);
+      }
+
+      // Wait briefly before switching models
+      if (index < models.length - 1) {
         console.log(
-          `Gemini API attempt: ${attempt}/${maxAttempts}`
+          `Switching to backup model: ${models[index + 1]}`
         );
 
-        const response = await fetch(endpoint, {
-          method: "POST",
-
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": apiKey,
-          },
-
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  {
-                    text: prompt,
-                  },
-                ],
-              },
-            ],
-
-            generationConfig: {
-              responseMimeType: "application/json",
-              temperature: 0.2,
-            },
-          }),
-
-          signal: AbortSignal.timeout(45000),
-        });
-
-        const responseData = await response
-          .json()
-          .catch(() => ({}));
-
-        if (response.ok) {
-          data = responseData;
-          break;
-        }
-
-        const errorMessage =
-          responseData.error?.message ||
-          `Gemini API returned status ${response.status}`;
-
-        console.error(
-          "Gemini HTTP status:",
-          response.status
-        );
-
-        console.error(
-          "Gemini API error:",
-          errorMessage
-        );
-
-        if (
-          retryableStatuses.includes(response.status) &&
-          attempt < maxAttempts
-        ) {
-          const delay = 1500 * attempt;
-
-          console.log(
-            `Retrying in ${delay}ms...`
-          );
-
-          await sleep(delay);
-          continue;
-        }
-
-        throw new Error(errorMessage);
-
-      } catch (error) {
-        // Detailed debugging logs
-        console.error(
-          "Gemini error name:",
-          error.name
-        );
-
-        console.error(
-          "Gemini error message:",
-          error.message
-        );
-
-        console.error(
-          "Gemini error cause:",
-          error.cause
-        );
-
-        const retryableNetworkError = [
-          "AbortError",
-          "TimeoutError",
-          "TypeError",
-        ].includes(error.name);
-
-        if (
-          retryableNetworkError &&
-          attempt < maxAttempts
-        ) {
-          const delay = 1500 * attempt;
-
-          console.log(
-            `Network error. Retrying in ${delay}ms...`
-          );
-
-          await sleep(delay);
-          continue;
-        }
-
-        throw error;
+        await sleep(1000);
       }
     }
-
-    if (!data) {
-      throw new Error(
-        "Gemini did not return a response."
-      );
-    }
-
-    // ========================================
-    // 7. EXTRACT GEMINI RESPONSE
-    // ========================================
-
-    const candidate = data.candidates?.[0];
-
-    if (candidate?.finishReason === "SAFETY") {
-      throw new Error(
-        "Gemini blocked the response due to safety filtering."
-      );
-    }
-
-    const raw = candidate?.content?.parts
-      ?.map((part) => part.text || "")
-      .join("");
-
-    if (!raw) {
-      throw new Error(
-        "Gemini returned an empty recommendation."
-      );
-    }
-
-    // ========================================
-    // 8. PARSE AND VALIDATE JSON
-    // ========================================
-
-    const cleaned = cleanJsonResponse(raw);
-
-    const result = JSON.parse(cleaned);
-
-    if (!validateRecommendation(result)) {
-      throw new Error(
-        "Gemini response is missing required fields."
-      );
-    }
-
-    console.log(
-      "Gemini recommendation generated successfully."
-    );
-
-    return {
-      provider: "Google Gemini",
-
-      explanation: result.explanation.trim(),
-
-      fix: result.fix.trim(),
-
-      example: result.example.trim(),
-
-      verification:
-        typeof result.verification === "string" &&
-        result.verification.trim()
-          ? result.verification.trim()
-          : "Re-run the accessibility scan and manually verify the correction.",
-    };
-
-  } catch (error) {
-    console.error(
-      "AI recommendation failed:",
-      error.message
-    );
-
-    // ========================================
-    // 9. FALLBACK RESPONSE
-    // ========================================
-
-    return getFallback(issue, error.message);
   }
+
+  // ========================================
+  // 8. BUILT-IN FALLBACK
+  // ========================================
+
+  console.error(
+    "All Gemini models failed. Using built-in fallback."
+  );
+
+  return getFallback(
+    issue,
+    lastError?.message || "All Gemini models are unavailable."
+  );
 }
