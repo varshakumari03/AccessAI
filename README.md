@@ -6,8 +6,8 @@ It scans webpages using Playwright and axe-core, generates accessibility insight
 
 ## Live Demo
 
-- **Frontend:** https://accessai-frontend-tau.vercel.app/
-- **Backend:** https://accessai-backend-r1q2.onrender.com/
+-Live link:  https://accessai-frontend-tau.vercel.app/
+  
 
 ## Features
 
